@@ -4,7 +4,7 @@
 
 - **原作者**：baby（Yu9191），原项目见 [githubdulong/Script · BabyBackup/siri-llm](https://github.com/githubdulong/Script/tree/master/BabyBackup/siri-llm)。
 - **修改及维护**：[酥脆（@sucvvi）](https://github.com/sucvvi)。
-- **版本**：`1.6.2-x.10`，基于[上游 1.6.2](https://github.com/githubdulong/Script/tree/e4f002ae48fc294ad190370ae8eb2d819dad1d7e/BabyBackup/siri-llm)。这是独立衍生版，不是上游官方发布。
+- **版本**：`1.6.2-x.11`，基于[上游 1.6.2](https://github.com/githubdulong/Script/tree/e4f002ae48fc294ad190370ae8eb2d819dad1d7e/BabyBackup/siri-llm)。这是独立衍生版，不是上游官方发布。
 
 ## 安装
 
@@ -40,7 +40,8 @@
 
 **跟随主模型联网**：打开「模型 → 联网搜索」，开启并点一次「保存」。之后直接用 Siri 提问，不用每次回面板。可用模块参数 `EnableWebSearch=1` 开启（默认 `0`；面板保存值优先，Quantumult X 在面板设置）。
 
-- 本版适配内置 **DeepSeek → deepseek-flash**，沿用当前模型和密钥，为普通 Siri 文字对话声明 [DeepSeek 服务端搜索工具](https://api-docs.deepseek.com/guides/web_tools/)。是否搜索由模型决定，开启并不保证每次搜索。检索词可能来自本轮问题和会话上下文，[搜索结果按模型 token 计费](https://api-docs.deepseek.com/quick_start/pricing/)，请勿发送敏感信息。
+- 选择内置 **DeepSeek**，使用同一个官方密钥。`deepseek-v4-pro` 通过 [Responses API](https://api-docs.deepseek.com/guides/responses_api/) 声明 `web_search`；`deepseek-flash` 仍通过 [Chat Completions](https://api-docs.deepseek.com/guides/web_tools/) 声明 `deepseek_web_search`。**是否搜索由模型决定**，不是每次都搜。关掉开关，两款模型均恢复普通对话。
+- 例如，向 Siri 说「问千问，帮我搜索 DeepSeek 官网最近一次更新的日期」。看回答末尾或「最近请求」里的搜索状态，不以模型自称、手写网址或连通性测试为准。搜索词可能来自问题及对话上下文，[模型 token 正常计费](https://api-docs.deepseek.com/quick_start/pricing/)，请勿发送敏感信息。
 - 不同模型间不代搜、不代答。Gemini 的 [Google 搜索展示要求](https://aistudio.google.com/docs/terms#grounding-with-google-search) 无法在 Siri 纯文字界面满足，因此 Gemini、其他暂未适配的型号和中转仍按原配置回答。切换到不支持的模型时，开关保留但不生效。
 - 配置绘图时优先保留绘图工具、暂停联网；需要搜索则选择「绘图 → 不画图」。不为带附件或图片的对话及其已知历史、视觉智能、写作、连接测试和批量测试额外启用搜索。关闭接管的请求仍按原生流程处理。
 - Siri 回答末尾和「概览 → 最近请求」显示实际搜索状态。只列出本次成功搜索中与有效回答标注匹配的安全 HTTPS 链接，最多三条；不访问这些链接。没有可展示的引用不代表答案已获证实。搜索请求失败不自动重发，不退回普通对话。模块只将回答正文写入本地会话，不保存工具回执、检索词和附加引用。

@@ -54,14 +54,50 @@ export function searchResult(message, key, usage) {
 	const urls = [];
 	const length = typeof message.content === "string" ? Array.from(message.content).length : 0;
 	for (const item of lines(message.annotations)) {
-		const ref = item?.url_citation;
-		if (item?.type !== "url_citation" || !sources.has(ref?.url) || urls.includes(ref.url)) continue;
-		if (!Number.isInteger(ref.start_index) || !Number.isInteger(ref.end_index) || ref.start_index < 0 || ref.end_index <= ref.start_index || ref.end_index > length) continue;
-		urls.push(ref.url);
+		if (item?.type === "url_citation") addSource(urls, sources, item.url_citation, length);
 		if (urls.length === 3) break;
 	}
-	const status = completed ? failed ? "partial" : "searched" : failed ? "failed" : unknown || lines(message.annotations).length ? "unconfirmed" : "not_used";
-	return { status, urls };
+	return { status: searchStatus(completed, failed, unknown || lines(message.annotations).length), urls };
+}
+
+const searchStatus = (completed, failed, unknown) =>
+	completed ? failed ? "partial" : "searched" : failed ? "failed" : unknown ? "unconfirmed" : "not_used";
+
+// 引用位置以各自文本块内的 Unicode 码点为单位，不允许跨块借长度。
+function addSource(urls, sources, ref, length) {
+	if (!sources.has(ref?.url) || urls.includes(ref.url)) return;
+	if (!Number.isInteger(ref.start_index) || !Number.isInteger(ref.end_index) || ref.start_index < 0 || ref.end_index <= ref.start_index || ref.end_index > length) return;
+	urls.push(ref.url);
+}
+
+/** Pro Responses 的调用与消息并列，来源在 action，标注则平铺在回答正文的每个 output_text 内。 */
+export function responseSearchResult(output, parts, key, usage) {
+	const sources = new Set();
+	let completed = false, failed = false;
+	let unknown = Number(usage?.server_tool_use?.tool_search) > 0;
+	for (const call of lines(output)) {
+		if (call?.type !== "web_search_call") continue;
+		if (call.status === "failed" || call.error?.code === "unavailable") {
+			failed = true;
+		} else if (call.status === "completed" && !call.error && call.action?.type === "search" &&
+			(call.kind == null || call.kind === "search" || call.kind === "deep_search")) {
+			completed = true;
+			for (const item of lines(call.action.sources)) {
+				if (item?.type === "url" && safeLink(item.url, key)) sources.add(item.url);
+			}
+		} else unknown = true;
+	}
+	const urls = [];
+	for (const part of lines(parts)) {
+		if (urls.length === 3) break;
+		const length = typeof part?.text === "string" ? Array.from(part.text).length : 0;
+		for (const item of lines(part?.annotations)) {
+			unknown = true;
+			if (item?.type === "url_citation") addSource(urls, sources, item, length);
+			if (urls.length === 3) break;
+		}
+	}
+	return { status: searchStatus(completed, failed, unknown), urls };
 }
 
 /** 只在给 Siri 的显示正文中追加，避免将上次搜索状态、引用误发给下一次请求。 */

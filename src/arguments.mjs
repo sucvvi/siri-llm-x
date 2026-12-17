@@ -54,6 +54,6 @@ export const ARGUMENTS = [
 	{ name: "EnableChat", value: "1", options: ON_OFF, desc: ["[接管] Siri 对话", "    ├ 1: 用你的模型回答（默认）", "    └ 0: 原样交给千问"] },
 	{ name: "EnableCompose", value: "1", options: ON_OFF, desc: ["[接管] 写作工具里的「撰写」", "    ├ 1: 用你的模型来写（默认）", "    └ 0: 原样交给千问"] },
 	{ name: "EnableVision", value: "1", options: ON_OFF, desc: ["[接管] 视觉智能（相机识图）", "    ├ 1: 用你的模型识图（默认），模型必须能识图", "    └ 0: 原样交给千问"] },
-	{ name: "EnableWebSearch", value: "0", options: ON_OFF, desc: ["[对话] 主模型联网搜索", "    ├ 0: 不声明搜索工具（默认）", "    └ 1: 仅官方 deepseek-flash 的 Siri 纯文字对话按需搜索，结果计入模型费用。配置绘图时暂停，不切换模型。"] },
+	{ name: "EnableWebSearch", value: "0", options: ON_OFF, desc: ["[对话] 主模型联网搜索", "    ├ 0: 不声明搜索工具（默认）", "    └ 1: 仅官方 deepseek-flash 和 deepseek-v4-pro 的 Siri 纯文字对话按需搜索，模型用量正常计费。配置绘图时暂停，不切换模型。"] },
 	{ name: "LogLevel", value: "WARN", options: ["OFF", "ERROR", "WARN", "INFO", "DEBUG", "ALL"], desc: ["[调试] 日志等级", "    ├ OFF: 关闭", "    ├ ERROR: 只记录错误", "    ├ WARN: 警告及以上（默认）", "    ├ INFO: 信息及以上", "    ├ DEBUG: 调试", "    └ ALL: 全部"] },
 ];

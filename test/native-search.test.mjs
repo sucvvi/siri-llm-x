@@ -74,7 +74,7 @@ test("主模型搜索：不把同名中转、其他型号、Gemini 和自定义�
 	for (const [args, host, id, key] of [
 		[{ ...on, Provider: "gemini", GeminiKey: "fake-google", GeminiModel: "gemini-4-hydrogen" }, "generativelanguage.googleapis.com", "gemini-4-hydrogen", "fake-google"],
 		[{ ...on, Provider: "relay", RelayURL: "https://relay.example.org/v1", RelayModel: base.DeepSeekModel, RelayKey: "fake-relay" }, "relay.example.org", base.DeepSeekModel, "fake-relay"],
-		[{ ...on, DeepSeekModel: "deepseek-v4-pro" }, "api.deepseek.com", "deepseek-v4-pro", base.DeepSeekKey],
+		[{ ...on, DeepSeekModel: "deepseek-v4-pro-beta" }, "api.deepseek.com", "deepseek-v4-pro-beta", base.DeepSeekKey],
 		[{ ...on, Provider: "custom:mine", CustomIds: "mine", Custom_mine_Name: "DeepSeek", Custom_mine_URL: "https://api.deepseek.com/v1", Custom_mine_Model: base.DeepSeekModel, Custom_mine_Key: "fake-custom" }, "api.deepseek.com", base.DeepSeekModel, "fake-custom"],
 	]) {
 		const answer = await trigger(args);
@@ -234,6 +234,8 @@ test("主模型搜索：面板单次保存跨请求生效；模型草稿、Gemin
 	await trigger(base);
 	await trigger(base);
 	assert.ok(calls.every(req => JSON.parse(req.body).tools[0].type === "deepseek_web_search"));
+	panel.type(panel.input("对话模型", "模型"), "deepseek-v4-pro");
+	assert.match(panel.value("联网搜索", "当前设置"), /V4 Pro 按需搜索/);
 	panel.type(panel.input("对话模型", "模型"), "deepseek-other");
 	assert.match(panel.value("联网搜索", "当前设置"), /暂不生效/);
 	panel.choose(panel.select("对话模型", "服务商"), "gemini");
@@ -249,4 +251,163 @@ test("主模型搜索：面板单次保存跨请求生效；模型草稿、Gemin
 	assert.equal(readSettings().EnableWebSearch, "0");
 	await trigger(on);
 	assert.equal(JSON.parse(calls.at(-1).body).tools, undefined);
+});
+
+const pro = { ...on, DeepSeekModel: "deepseek-v4-pro" };
+const proSearch = (urls = [source]) => ({
+	type: "web_search_call", status: "completed",
+	action: { type: "search", queries: ["秘密检索词"], sources: urls.map(url => ({ type: "url", url, title: "来源标题", snippet: "内部摘要" })) },
+});
+const proCite = (url = source, start_index = 0, end_index = 3) => ({ type: "url_citation", url, start_index, end_index, title: "不可透传" });
+const proText = (text = "🌏新闻", annotations = [proCite()]) => ({ type: "output_text", text, annotations });
+const proMessage = (content = [proText()]) => ({ type: "message", role: "assistant", status: "completed", phase: "final_answer", content });
+const proResponse = (output = [proSearch(), proMessage()]) => ({
+	object: "response", model: pro.DeepSeekModel, status: "completed", store: false, error: null, incomplete_details: null, output,
+});
+
+test("V4 Pro：开关启用后仅向官方 Responses 发一次 web_search，保留密钥、策略、提示词、超时和输出上限", async t => {
+	surge.reset();
+	const calls = mock(t, proResponse());
+	const result = await trigger({ ...pro, MaxTokens: "1234", Timeout: "22", SystemPrompt: "我的提示词", Policy: "MyPolicy" });
+	assert.equal(calls.length, 1);
+	const [req] = calls;
+	assert.equal(req.url, "https://api.deepseek.com/responses");
+	assert.equal(req.headers.Authorization, "Bearer " + pro.DeepSeekKey);
+	assert.equal(req.policy, "MyPolicy");
+	assert.ok(req.timeout > 0 && req.timeout <= 22);
+	assert.equal(req["auto-redirect"], false);
+	assert.deepEqual(JSON.parse(req.body), {
+		model: pro.DeepSeekModel, stream: false, store: false, max_output_tokens: 1234,
+		instructions: "我的提示词", input: [{ role: "user", content: [{ type: "input_text", text: text.text }] }],
+		reasoning: { effort: "none" }, tools: [{ type: "web_search" }],
+	});
+	assert.equal(result.json.content, "🌏新闻\n\n〔DeepSeek 联网搜索：已搜索〕\n来源 1：" + source);
+	assert.equal(buildView().history[0].search, "已搜索");
+});
+
+test("V4 Pro：未开启或非纯文字场景不声明搜索，视觉、写作、绘图、测试、附件历史保持原流程", async t => {
+	surge.reset();
+	const calls = mock(t, response({ content: "正常对话" }));
+	await trigger({ ...base, DeepSeekModel: pro.DeepSeekModel });
+	await trigger({ ...pro, EnableWebSearch: "0" });
+	await trigger(pro, composeBody([text]));
+	await trigger(pro, siriBody([text]), undefined, { "User-Agent": "WritingTools (Mac)" });
+	await trigger(pro, siriBody([text, image]));
+	const first = await trigger(pro, { ...siriBody([text]), attachments: [{ name: "attachment" }] });
+	await trigger(pro, siriBody([text]), "https://prod-yabuli.qianwen.com/v1/sessions/" + first.frames[0].data["session.created"].id + "/responses");
+	const before = calls.length;
+	await trigger(pro, visionBody([image]));
+	assert.equal(calls.length, before, "Pro 是纯文本模型，不能把识图请求发去搜索");
+	globalThis.$argument = argString(pro);
+	assert.equal((await handleApi("probe", JSON.stringify({ model: pro.DeepSeekModel, values: {} }))).ok, true);
+	await handleApi("test", JSON.stringify({ values: {} }));
+	assert.equal(calls.length, 9);
+	assert.ok(calls.every(req => req.url === "https://api.deepseek.com/v1/chat/completions" && !JSON.parse(req.body).tools));
+	await trigger({ ...pro, ImageProvider: "openai", OpenAIKey: "fake-image" });
+	assert.deepEqual(JSON.parse(calls.at(-1).body).tools.map(tool => tool.type), ["function"]);
+	await trigger({ ...pro, Provider: "relay", RelayURL: "https://relay.example.org/v1", RelayModel: pro.DeepSeekModel, RelayKey: "fake-relay" });
+	assert.equal(calls.at(-1).url, "https://relay.example.org/v1/chat/completions");
+	assert.equal(JSON.parse(calls.at(-1).body).tools, undefined);
+});
+
+test("V4 Pro：只交付最后一条正式回答；两种续聊都不保存或重发回执、检索词、附加来源、推理或中间说明", async t => {
+	surge.reset();
+	const calls = mock(t, proResponse([
+		{ ...proMessage([proText("中间说明")]), phase: "commentary" },
+		{ type: "reasoning", content: [{ type: "reasoning_text", text: "隐藏推理" }] }, proSearch(),
+		proMessage([proText(), proText("动态", [])]),
+	]));
+	const first = await trigger(pro);
+	assert.match(first.json.content, /^🌏新闻动态\n\n〔DeepSeek 联网搜索：已搜索〕/);
+	assert.doesNotMatch(first.json.content, /中间说明|隐藏推理|不可透传|秘密检索词|来源标题|内部摘要/);
+	const session = first.frames[0].data["session.created"].id;
+	await trigger(pro, siriBody([text]), "https://prod-yabuli.qianwen.com/v1/sessions/" + session + "/responses");
+	const assistant = { type: "message", message: { role: "assistant", content: JSON.stringify(first.json) } };
+	await trigger(pro, { input: [...siriBody([text]).input, assistant, ...siriBody([text]).input] });
+	assert.equal(calls.length, 3);
+	for (const req of calls.slice(1)) {
+		const body = JSON.parse(req.body);
+		assert.deepEqual(body.input.map(item => item.role), ["user", "assistant", "user"]);
+		assert.deepEqual(body.input[1].content, [{ type: "output_text", text: "🌏新闻动态" }]);
+		assert.deepEqual(body.tools, [{ type: "web_search" }]);
+		assert.doesNotMatch(req.body, /previous_response_id|example\.org|中间说明|隐藏推理|秘密检索词|来源标题|内部摘要|已搜索/);
+	}
+	assert.doesNotMatch(JSON.stringify([...surge.store]), /example\.org|中间说明|隐藏推理|秘密检索词|来源标题|内部摘要/);
+});
+
+test("V4 Pro：无调用、未知、搜索失败、部分失败均可区分，HTTP 200 的 unavailable 不等于已搜索", async t => {
+	surge.reset();
+	const plain = proMessage([proText("我搜过了", [])]);
+	const failed = { type: "web_search_call", status: "failed", error: { code: "unavailable", message: pro.DeepSeekKey } };
+	const samples = [
+		[proResponse([plain]), "本次未调用"],
+		[proResponse([proMessage()]), "未确认是否搜索"],
+		[{ ...proResponse([plain]), usage: { server_tool_use: { tool_search: 1 } } }, "未确认是否搜索"],
+		[proResponse([{ ...proSearch(), action: { type: "open_page", url: source } }, proMessage()]), "未确认是否搜索"],
+		[proResponse([{ ...proSearch(), kind: "image_search" }, proMessage()]), "未确认是否搜索"],
+		[proResponse([{ ...proSearch(), status: "searching" }, proMessage()]), "未确认是否搜索"],
+		[proResponse([failed, proMessage()]), "搜索失败，回答未经联网核实"],
+		[proResponse([{ ...proSearch(), error: failed.error }, proMessage()]), "搜索失败，回答未经联网核实"],
+		[proResponse([failed, proSearch(), proMessage()]), "已搜索，部分失败"],
+		[proResponse([{ ...proSearch([]), kind: "search" }, plain]), "已搜索"],
+	];
+	const calls = stubHttp(t, "post", (_, cb, i) => cb(null, { status: 200, headers: {} }, JSON.stringify(samples[i - 1][0])));
+	for (const [, status] of samples) {
+		const result = await trigger(pro);
+		assert.equal(buildView().history[0].search, status);
+		assert.ok(result.json.content.includes("〔DeepSeek 联网搜索：" + status + "〕"));
+		assert.ok(!result.json.content.includes(pro.DeepSeekKey));
+		if (status !== "已搜索，部分失败") assert.ok(!result.json.content.includes(source));
+	}
+	assert.equal(calls.length, samples.length);
+});
+
+test("V4 Pro：引用须与成功搜索来源精确匹配，逐文本块按码点检查范围，过滤私密 URL、去重并限三条", async t => {
+	surge.reset();
+	const links = ["https://example.org/a", "https://example.org/b", "https://example.org/c", "https://example.org/d"];
+	const bad = ["https://example.org/?key=bad", "https://127.0.0.1/path", "https://example.org/" + pro.DeepSeekKey, "https://example.org/%0A", "http://example.org/news"];
+	const blocked = "https://example.org/blocked";
+	const calls = mock(t, proResponse([
+		proSearch([source, ...bad, ...links]), { ...proSearch([blocked]), status: "failed" },
+		proMessage([proText("🌏", [proCite(source, 0, 2)]), proText("新闻内容", [
+			proCite(blocked), proCite(source + "/different"), proCite(source, -1, 2), proCite(source, 3, 3),
+			...bad.map(url => proCite(url)), proCite(links[0]), ...links.map(url => proCite(url)),
+		])]),
+	]));
+	const { json } = await trigger(pro);
+	assert.equal(calls.length, 1);
+	assert.equal(json.content, "🌏新闻内容\n\n〔DeepSeek 联网搜索：已搜索，部分失败〕\n来源 1：" + links[0] + "\n来源 2：" + links[1] + "\n来源 3：" + links[2]);
+	assert.equal(stripSearchFooter(json.content), "🌏新闻内容");
+});
+
+test("V4 Pro：HTTP、超时、200 失败、截断、未知工具、错误角色和空回复都要脱敏并且不重试、不降级", async t => {
+	surge.reset();
+	const secret = pro.DeepSeekKey;
+	const samples = [
+		[503, secret], [400, secret], [302, secret], [0, secret], [200, "html " + secret],
+		[200, { ...proResponse(), status: "failed", error: { code: "server_error", message: secret } }],
+		[200, { ...proResponse(), status: "incomplete", incomplete_details: { reason: "content_filter" } }],
+		[200, { ...proResponse(), status: "in_progress" }],
+		[200, { ...proResponse(), error: { message: secret } }],
+		[200, proResponse([proMessage([proText(secret)])])], [200, proResponse([proMessage([])])],
+		[200, proResponse([{ ...proMessage(), role: "user" }])], [200, proResponse([{ ...proMessage(), status: "incomplete" }])],
+		[200, proResponse([{ ...proMessage(), phase: "commentary" }])],
+		[200, proResponse([{ type: "function_call", arguments: secret }, proMessage()])],
+		[200, proResponse([{ type: "tool_search_call" }, proMessage()])],
+		[200, proResponse([proSearch()])], [200, response()],
+	];
+	const calls = stubHttp(t, "post", (_, cb, i) => {
+		const [status, body] = samples[i - 1] || [500, ""];
+		if (!status) return cb("connection reset: " + secret);
+		cb(null, { status, headers: {} }, typeof body === "string" ? body : JSON.stringify(body));
+	});
+	for (let i = 0; i < samples.length; i++) {
+		const result = await trigger(pro);
+		assert.equal(calls.length, i + 1);
+		assert.match(result.json.content, /请求失败/);
+		assert.ok(!result.json.content.includes(secret));
+		assert.equal(buildView().history[0].search, "联网请求失败");
+		assert.ok(!JSON.stringify([...surge.store]).includes(secret));
+	}
+	assert.ok(calls.every(req => req.url === "https://api.deepseek.com/responses"));
 });

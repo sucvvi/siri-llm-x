@@ -600,8 +600,8 @@ export function client(boot) {
 		const on = val("EnableWebSearch") === "1";
 		const reason = selected.id === "gemini"
 			? "Gemini 的 Google 搜索要求同时展示搜索建议，Siri 纯文本回答无法完整呈现。仍用 Gemini 回答，不切换模型。"
-			: selected.id !== "deepseek" || id !== "deepseek-flash"
-				? "此配置暂未适配。仅内置 DeepSeek 的 deepseek-flash 支持；不切换模型，也不借用别家搜索。"
+			: selected.id !== "deepseek" || !["deepseek-flash", "deepseek-v4-pro"].includes(id)
+				? "仅适配内置 DeepSeek 的 deepseek-flash 和 deepseek-v4-pro。不切换模型或借用其他搜索服务。"
 				: val("EnableChat") === "0" ? "Siri 对话接管已关闭。"
 				: val("ImageProvider") ? "绘图优先，搜索暂停。请在下方绘图中选择「不画图」再保存。"
 				: "";
@@ -611,9 +611,9 @@ export function client(boot) {
 		});
 		return card(
 			{ title: "联网搜索", hint: "跟随主模型 · 保存一次，后续自动生效", action: toggle },
-			list([staticRow("当前设置", reason ? (on ? "已开启 · 暂不生效" : "当前不可用") : on ? "由主模型按需搜索" : "已关闭", reason ? "warn" : on ? "good" : "")]),
+			list([staticRow("当前设置", reason ? (on ? "已开启 · 暂不生效" : "当前不可用") : on ? (id === "deepseek-v4-pro" ? "V4 Pro 按需搜索" : "Flash 按需搜索") : "已关闭", reason ? "warn" : on ? "good" : "")]),
 			reason ? foot(reason) : null,
-			foot("仅限 Siri 纯文字对话，不影响识图、写作、绘图或连接测试。搜索词由主模型根据对话生成，搜索结果会增加计费 token；请勿发送敏感内容。"),
+			foot("仅限 Siri 纯文字对话，不影响识图、写作、绘图或连接测试。搜索词由主模型根据对话生成，模型用量正常计费。请勿发送敏感内容。"),
 		);
 	};
 
@@ -625,7 +625,7 @@ export function client(boot) {
 				actionRow(button({ text: "发送测试", primary: true, busy: ui.testBusy, glyph: "play", onclick: runTest })),
 				ui.testBusy ? wait("正在等待模型回答，最多 50 秒。") : ui.testResult ? testResultRow(ui.testResult) : null,
 			]),
-			foot("使用现在的 Siri 对话提示词，包括未保存草稿；不会测试联网搜索、写作、识图或绘图。中转返回的内容不能证明其底层模型身份。"),
+			foot("这里只测试普通对话，不调用联网搜索。要验证联网，请保存后直接问 Siri，再看「最近请求」。测试会使用未保存的提示词，不能证明中转的底层模型身份。"),
 		);
 
 	const imageCard = () => {
