@@ -347,6 +347,14 @@ test("设置面板（打包后）：入口直接跳到面板页；页面脚本�
 	panel.button("选择").click();
 	await panel.settle();
 	assert.deepEqual(panel.sheetItems(), ["bundle-model-a", "bundle-model-b"]);
+	const previous = surge.store.get("SiriLLM");
+	panel.sheet().querySelector(".probe").click();
+	await panel.settle();
+	assert.match(panel.sheet().querySelector(".probe-result").textContent, /已连通/);
+	assert.equal(panel.calls.at(-1).headers["X-Siri-Token"], token);
+	assert.equal(up.requests.at(-1).body.model, "bundle-model-a");
+	assert.equal(surge.store.get("SiriLLM"), previous);
+	assert.equal(panel.input("对话模型", "模型").value, "m1");
 	panel
 		.sheet()
 		.findAll(element => element.hasClass("pick") && element.textContent === "bundle-model-b")[0]
@@ -354,7 +362,7 @@ test("设置面板（打包后）：入口直接跳到面板页；页面脚本�
 	panel.button("发送测试").click();
 	await panel.settle();
 	assert.equal(panel.section("测试连接").querySelector(".reply").textContent, "打包后的测试回答");
-	assert.equal(up.requests.find(request => request.url.endsWith("/chat/completions")).body.model, "bundle-model-b", "测试用的是还没保存的草稿");
+	assert.equal(up.requests.at(-1).body.model, "bundle-model-b", "测试用的是还没保存的草稿");
 	assert.equal(surge.store.has("SiriLLMSettings"), false);
 
 	panel.button("保存").click();
@@ -378,6 +386,8 @@ test("设置面板（打包后）：没有令牌或令牌错误时页面给 403�
 	assert.equal((await webCall(surge, "state", { argument, token: "0".repeat(32) })).response.status, 401);
 	assert.equal((await webCall(surge, "state", { argument })).response.status, 401);
 	assert.equal((await webCall(surge, "state", { argument, token })).response.status, 200);
+	assert.equal((await webCall(surge, "probe", { argument, body: '{"model":"example"}' })).response.status, 401);
+	assert.equal(surge.calls.length, 0);
 	const crossSite = await runBundle("SiriLLM.web.js", { surge, argument, method: "POST", url: `${WEB_ORIGIN}/siri-llm/api/save`, headers: { "x-siri-token": token, "sec-fetch-site": "cross-site" }, body: '{"set":{"GrokModel":"evil"}}' });
 	assert.equal(crossSite.response.status, 403);
 	assert.equal(surge.store.has("SiriLLMSettings"), false);

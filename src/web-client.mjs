@@ -36,7 +36,7 @@ export function client(boot) {
 	let pendingEdits = null;
 	let toastTimer = 0;
 	/** 只属于界面的临时状态 */
-	const ui = { page: "overview", open: {}, promptMode: {}, testText: "", testResult: null, testBusy: false, drawText: "", drawResult: null, drawBusy: false, balanceBusy: false, sheet: null };
+	const ui = { page: "overview", open: {}, promptMode: {}, testText: "", testResult: null, testBusy: false, probeBusy: false, drawText: "", drawResult: null, drawBusy: false, balanceBusy: false, sheet: null };
 
 	/** 要当成元素属性（而不是网页标签属性）来设置的几项，它们的当前值和用户的操作有关 */
 	const LIVE = new Set(["value", "disabled", "selected"]);
@@ -1009,23 +1009,27 @@ export function client(boot) {
 	}
 
 	async function runTest() {
+		if (ui.probeBusy) return toast("请等待模型列表的测试完成。");
 		ui.testBusy = true;
 		ui.testResult = null;
 		renderOne("hero");
 		renderOne("test");
 		ui.testResult = await api("test", { values: draft, prompt: ui.testText });
 		ui.testBusy = false;
+		ui.sheet?.syncProbes?.();
 		renderOne("hero");
 		renderOne("test");
 		reloadStatus();
 	}
 
 	async function runDraw() {
+		if (ui.probeBusy) return toast("请等待模型列表的测试完成。");
 		ui.drawBusy = true;
 		ui.drawResult = null;
 		renderOne("image");
 		ui.drawResult = await api("draw", { values: draft, prompt: ui.drawText });
 		ui.drawBusy = false;
+		ui.sheet?.syncProbes?.();
 		renderOne("image");
 	}
 
@@ -1073,8 +1077,13 @@ export function client(boot) {
 	 * 选对话模型时，名字看起来不是对话的（嵌入、语音、画图……）默认藏起来，列表最后有一行可以展开。
 	 */
 	async function pickModel(target) {
-		const name = target === "image" ? "ImageModel" : modelName(provider());
+		const chat = target === "chat";
+		const selected = provider();
+		const name = chat ? modelName(selected) : "ImageModel";
 		const sheet = { target, query: "", models: [], hidden: [], showAll: false };
+		const results = new Map();
+		const controls = new Map();
+		const busy = () => Boolean(ui.probeBusy || ui.testBusy || ui.drawBusy);
 		ui.sheet = sheet;
 		const items = h("div", { class: "list boxed" });
 		const search = h("input", {
@@ -1093,26 +1102,66 @@ export function client(boot) {
 		const body = openSheet("选择模型");
 		body.append(wait("正在向服务商获取模型列表……"));
 
+		// 结果只属于当前列表；搜索后按模型名恢复。仅更新行内控件，保留滚动位置。
+		sheet.syncProbes = () => {
+			for (const [id, { control, line }] of controls) {
+				const result = results.get(id);
+				const waiting = sheet.pending === id;
+				control.disabled = busy();
+				control.textContent = waiting ? "测试中" : result ? "重测" : "测试";
+				control.setAttribute("aria-label", control.textContent + " " + id);
+				line.className = "probe-result" + (!result || waiting ? "" : result.ok ? " good" : " bad");
+				if (waiting) line.textContent = "等待文本回复…";
+				else if (result) {
+					const elapsed = Number.isFinite(result.ms) ? (result.ms < 1000 ? result.ms + " ms" : seconds(result.ms)) : "";
+					const count = result.total > 1 ? result.success + "/" + result.total + " 次成功" : "";
+					line.textContent = [result.ok ? "已连通" : result.error || "测试失败", elapsed, count].filter(Boolean).join(SEP);
+				}
+			}
+		};
+
+		async function probe(id) {
+			if (ui.sheet !== sheet || busy()) return;
+			ui.probeBusy = true;
+			sheet.pending = id;
+			sheet.syncProbes();
+			// 保持与本次取列表相同的服务商和草稿；绝不 edit 或保存。
+			const result = await api("probe", { model: id, values });
+			ui.probeBusy = false;
+			sheet.pending = null;
+			if (ui.sheet === sheet) {
+				const old = results.get(id);
+				const ok = result?.ok === true && result.model === id;
+				results.set(id, { ok, ms: result?.ms, error: result?.error, total: (old?.total || 0) + 1, success: (old?.success || 0) + Number(ok) });
+			}
+			// 关闭再打开时只解除新列表的锁，不展示旧请求的结果。
+			ui.sheet?.syncProbes?.();
+		}
+
+		function modelRow(id) {
+			const pick = h("button", {
+				type: "button",
+				class: "row pick",
+				onclick: () => {
+					edit(name, id);
+					closeSheet();
+					renderOne(chat ? "model" : "image");
+				},
+			}, id);
+			if (!chat || sheet.hidden.includes(id)) return pick;
+			const line = h("div", { class: "probe-result", role: "status" });
+			const control = h("button", { type: "button", class: "probe", onclick: () => probe(id) });
+			controls.set(id, { control, line });
+			return h("div", { class: "probe-row" }, grow(pick, line), control);
+		}
+
 		function fill() {
+			controls.clear();
 			const query = sheet.query.trim().toLowerCase();
 			const pool = sheet.showAll ? [...sheet.models, ...sheet.hidden].sort() : sheet.models;
 			const shown = pool.filter(id => id.toLowerCase().includes(query));
 			const rows = shown.length
-				? shown.slice(0, 200).map(id =>
-						h(
-							"button",
-							{
-								type: "button",
-								class: "row pick",
-								onclick: () => {
-									edit(name, id);
-									closeSheet();
-									renderOne(target === "image" ? "image" : "model");
-								},
-							},
-							id,
-						),
-					)
+				? shown.slice(0, 200).map(modelRow)
 				: [h("div", { class: "row wait" }, pool.length || sheet.hidden.length ? "没有匹配的模型" : "服务商没有返回任何模型")];
 			if (sheet.hidden.length && !sheet.showAll) {
 				rows.push(
@@ -1130,9 +1179,11 @@ export function client(boot) {
 					),
 				);
 			}
+			sheet.syncProbes();
 			items.replaceChildren(...rows);
 		}
 
+		const values = { ...draft, Provider: selected.id };
 		const result = await api("models", { values: draft, target });
 		if (ui.sheet !== sheet) return;
 		if (!result.ok) {
@@ -1141,7 +1192,9 @@ export function client(boot) {
 		}
 		sheet.models = result.models;
 		sheet.hidden = result.hidden || [];
-		body.replaceChildren(search, items);
+		body.replaceChildren(search);
+		if (chat && sheet.models.length) body.append(h("p", { class: "probe-hint" }, "点名称填入草稿。测试只发一次文本请求，可能计费，不切换模型。"));
+		body.append(items);
 		fill();
 	}
 

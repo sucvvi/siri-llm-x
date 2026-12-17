@@ -5,8 +5,8 @@ import { UpstreamError, apiRoot, errorMessage, failureText, notJsonError, reques
 /** 最多返回多少个模型名（个别中转会列出上千个） */
 const MAX_MODELS = 500;
 
-/** 不是用来对话的模型：嵌入、重排、语音、审核、画图 / 视频生成。选对话模型时默认藏起来 */
-const NOT_CHAT = /embed|rerank|tts|transcribe|whisper|moderation|dall-e|gpt-image|imagen|nano-banana|gemini-[a-z0-9.-]*-image|stable-diffusion|sdxl|flux|seedream|seedance|kling|cogview|recraft|grok-imagine/i;
+/** 不是用来对话的模型：嵌入、重排、语音、审核、画图 / 视频生成及实时语音。选对话模型时默认藏起来 */
+const NOT_CHAT = /(?:^|[-_/.])(?:image|video|live|audio|realtime|veo)(?:[-_/.]|$)|embed|rerank|tts|transcribe|whisper|moderation|dall-e|gpt-image|imagen|nano-banana|gemini-[a-z0-9.-]*-image|stable-diffusion|sdxl|flux|seedream|seedance|kling|cogview|recraft|grok-imagine/i;
 
 /**
  * 这个模型名看起来是不是用来对话的（按名字判断，只用来整理列表，不影响能不能填）。

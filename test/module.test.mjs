@@ -15,7 +15,7 @@ const argumentOf = scriptName => find(`${scriptName} = `).split(", argument=")[1
 const timeoutOf = scriptName => Number(/timeout=(\d+)/.exec(find(`${scriptName} = `))[1]);
 
 test("元信息：名称、分类、版本、说明，都没有 emoji", () => {
-	assert.equal(find("#!name"), "#!name = Siri 大模型（仅编译发布版） x");
+	assert.equal(find("#!name"), "#!name = Siri 大模型 x");
 	assert.equal(find("#!category"), "#!category = AI");
 	assert.equal(find("#!version"), "#!version = 1.2.3");
 	assert.ok(find("#!desc = ").includes("版本 1.2.3。"), "简介与模块版本一致");

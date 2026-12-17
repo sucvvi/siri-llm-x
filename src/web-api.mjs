@@ -10,6 +10,7 @@ import { describeFeatures } from "./features.mjs";
 import { generateImage, inspectImage } from "./image.mjs";
 import { failureText } from "./llm.mjs";
 import { isChatModel, listModels } from "./models.mjs";
+import { probeText } from "./model-probe.mjs";
 import { describeEntry, describeTest } from "./panel.mjs";
 import { DEFAULT_PROVIDER, PROVIDERS, resolveProviderName } from "./providers.mjs";
 import { SAVE_FAILURE, clearSettings, loadArgs, readSettings, saveSettings } from "./settings.mjs";
@@ -250,6 +251,23 @@ async function test({ values, prompt }) {
 	return { ok: result.ok, label: cfg.label, model: cfg.model, ms: result.ms, ...(result.ok ? { reply } : { error: result.error }) };
 }
 
+/** 只在本次请求的副本中替换模型；不保存、不覆盖当前模型的最近测试和统计。 */
+async function probe({ values, model, target = "chat" }) {
+	if (target !== "chat" || typeof model !== "string" || !model || !isChatModel(model)) throw new ApiError("请选择对话模型进行文本测试。");
+	const args = draftArgs(values);
+	const provider = resolveProviderName(args.Provider || DEFAULT_PROVIDER);
+	if (!provider) throw new ApiError("请先选择服务商。");
+	const id = parseProviderId(provider);
+	const field = id ? customName(id, "Model") : `${PROVIDERS[provider].arg}Model`;
+	// 与保存时使用同一套校验。空白、超长等异常名称不能回落到默认模型。
+	const candidate = normalizeValues({ [field]: model });
+	if (candidate.errors.length || candidate.values[field] !== model) throw new ApiError("模型名称无效，不能进行测试。");
+	// 先替换、再 resolve，保留真正属于这个型号的厂商特定参数。
+	const cfg = resolveConfig({ ...args, [field]: model, ImageProvider: "", SystemPrompt: "" });
+	if (!cfg.ok) return { ok: false, model, error: plain(cfg.error) };
+	return probeText(cfg, Math.min(cfg.timeout, WAIT.test));
+}
+
 /**
  * 向服务商要模型列表，让面板里可以直接选。
  * @param {{values?:object,target?:"chat"|"image"}} body values 是草稿；target 是给对话还是给绘图选
@@ -314,6 +332,7 @@ const ACTIONS = {
 	state: () => buildView(),
 	save,
 	test,
+	probe,
 	models,
 	draw,
 	balance,
