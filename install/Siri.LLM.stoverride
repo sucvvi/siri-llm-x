@@ -4,7 +4,7 @@ author: 'baby（原作者） / sucvvi（修改与维护）'
 homepage: 'https://github.com/githubdulong/Script/tree/master/BabyBackup/siri-llm'
 category: 'AI'
 date: '2026-12-17'
-version: '1.6.2-x.7'
+version: '1.6.2-x.8'
 arguments-version: 1
 arguments:
   Provider:
@@ -202,16 +202,16 @@ tiles:
 
 script-providers:
   SiriLLM.request:
-    url: https://raw.githubusercontent.com/sucvvi/siri-llm-x/d1e6df82172accc50f343fee00ce7d32f116a425/install/scripts/SiriLLM.request.js
+    url: https://raw.githubusercontent.com/sucvvi/siri-llm-x/bf65c18aa5be88b6b3117317ca1231dd41713ccf/install/scripts/SiriLLM.request.js
     interval: 86400
   SiriLLM.image:
-    url: https://raw.githubusercontent.com/sucvvi/siri-llm-x/d1e6df82172accc50f343fee00ce7d32f116a425/install/scripts/SiriLLM.image.js
+    url: https://raw.githubusercontent.com/sucvvi/siri-llm-x/bf65c18aa5be88b6b3117317ca1231dd41713ccf/install/scripts/SiriLLM.image.js
     interval: 86400
   SiriLLM.web:
-    url: https://raw.githubusercontent.com/sucvvi/siri-llm-x/d1e6df82172accc50f343fee00ce7d32f116a425/install/scripts/SiriLLM.web.js
+    url: https://raw.githubusercontent.com/sucvvi/siri-llm-x/bf65c18aa5be88b6b3117317ca1231dd41713ccf/install/scripts/SiriLLM.web.js
     interval: 86400
   SiriLLM.panel:
-    url: https://raw.githubusercontent.com/sucvvi/siri-llm-x/d1e6df82172accc50f343fee00ce7d32f116a425/install/scripts/SiriLLM.panel.js
+    url: https://raw.githubusercontent.com/sucvvi/siri-llm-x/bf65c18aa5be88b6b3117317ca1231dd41713ccf/install/scripts/SiriLLM.panel.js
     interval: 86400
 
 # Siri-LLM x: original baby (Yu9191), MIT; modified/maintained by sucvvi. Bundled @nsnanocat/util: Apache-2.0.
