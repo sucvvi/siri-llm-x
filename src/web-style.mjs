@@ -78,6 +78,17 @@ button.row{border:0;background:none;text-align:left}
 .row.wait{gap:10px;font-size:14px;color:var(--muted)}
 .row.pick,.row.tpl{min-height:48px;font-size:15px;overflow-wrap:anywhere}
 .row.pick:active,.row.tpl:active{background:var(--thin)}
+.sheet-tools{flex:none;min-width:0;padding:0 18px}
+.sheet-tools:empty{display:none}
+.sheet-tools .search{margin-bottom:8px}
+.probe-batch{display:flex;align-items:center;gap:10px;min-height:50px;margin:0 0 10px;padding:0 2px;font-size:13px;line-height:1.4}
+.batch-status{font-weight:600;overflow-wrap:anywhere}
+.batch-detail{margin-top:2px;color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+.batch-detail.current{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.batch-progress{display:block;margin-top:5px;width:100%;height:5px;accent-color:var(--accent)}
+.batch-progress[hidden]{display:none}
+.probe-batch .batch-action{flex:none;min-width:72px;padding:0 12px;border-radius:14px;font-size:13px}
+.probe-batch .batch-action.danger{background:var(--bad-bg);border-color:transparent}
 .probe-hint{margin:-2px 3px 12px;font-size:13px;line-height:1.5;color:var(--muted)}
 .probe-row{display:flex;align-items:center;gap:8px;padding-right:12px;min-height:56px}
 .probe-row .pick{min-height:50px;padding:12px 4px 12px 15px;font-weight:500}

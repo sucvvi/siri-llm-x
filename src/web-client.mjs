@@ -296,8 +296,9 @@ export function client(boot) {
 	/** 自定义的确认框：比浏览器自带的 confirm 好看，也不会写着「某某网站显示」。返回 Promise<boolean> */
 	const ask = (title, message, options) =>
 		new Promise(resolve => {
-			const { confirm, danger } = { confirm: "确定", danger: false, ...options };
+			const { confirm, danger, owner } = { confirm: "确定", danger: false, ...options };
 			const finish = answer => {
+				if (owner) delete owner.dismissConfirm;
 				mask.remove();
 				resolve(answer);
 			};
@@ -311,6 +312,7 @@ export function client(boot) {
 				},
 				h("div", { class: "dialog", role: "alertdialog", "aria-label": title }, h("h3", {}, title), h("p", {}, message), h("div", { class: "actions" }, button({ text: "取消", onclick: () => finish(false) }), button({ text: confirm, primary: !danger, danger, onclick: () => finish(true) }))),
 			);
+			if (owner) owner.dismissConfirm = () => finish(false);
 			layer.append(mask);
 		});
 
@@ -1050,12 +1052,13 @@ export function client(boot) {
 	// ---------- 弹层：选择模型、添加服务商 ----------
 
 	function closeSheet() {
+		ui.sheet?.dismissConfirm?.();
 		ui.sheet = null;
 		layer.querySelector(".sheet-mask")?.remove();
 	}
 
 	/** 从底部弹出一层（点遮罩或「取消」收起），返回放内容的容器 */
-	function openSheet(title) {
+	function openSheet(title, tools) {
 		const body = h("div", { class: "sheet-body" });
 		const mask = h(
 			"div",
@@ -1065,7 +1068,7 @@ export function client(boot) {
 					if (event.target === mask) closeSheet();
 				},
 			},
-			h("div", { class: "sheet", role: "dialog", "aria-label": title }, h("div", { class: "sheet-head" }, h("strong", {}, title), linkButton("取消", closeSheet)), body),
+			h("div", { class: "sheet", role: "dialog", "aria-label": title }, h("div", { class: "sheet-head" }, h("strong", {}, title), linkButton("取消", closeSheet)), tools, body),
 		);
 		layer.querySelector(".sheet-mask")?.remove();
 		layer.append(mask);
@@ -1083,59 +1086,148 @@ export function client(boot) {
 		const sheet = { target, query: "", models: [], hidden: [], showAll: false };
 		const results = new Map();
 		const controls = new Map();
-		const busy = () => Boolean(ui.probeBusy || ui.testBusy || ui.drawBusy);
+		const eligible = new Set();
+		let candidates = [];
+		let batch = null;
+		let confirming = false;
+		const busy = () => Boolean(ui.probeBusy || ui.testBusy || ui.drawBusy || confirming);
 		ui.sheet = sheet;
 		const items = h("div", { class: "list boxed" });
 		const search = h("input", {
 			type: "search",
 			class: "search",
 			placeholder: "搜索",
+			"aria-label": "搜索模型",
 			autocomplete: "off",
 			autocapitalize: "off",
 			autocorrect: "off",
 			spellcheck: "false",
 			oninput: () => {
+				if (batch?.active || confirming) return;
+				batch = null;
 				sheet.query = search.value;
+				sheet.expanded = false;
+				body.scrollTop = 0;
 				fill();
 			},
 		});
-		const body = openSheet("选择模型");
+		// 搜索和操作条在列表滚动区域之外，翻到任意一项都能看到进度、随时停止。
+		const tools = h("div", { class: "sheet-tools" });
+		const status = h("p", { class: "batch-status" });
+		const detail = h("p", { class: "batch-detail", id: "batch-note" });
+		const progress = h("progress", { class: "batch-progress", "aria-label": "本轮已测试数量" });
+		const action = h("button", {
+			type: "button",
+			"aria-describedby": "batch-note",
+			onclick: event => {
+				if (ui.sheet !== sheet || event.detail > 1) return;
+				if (!batch?.active) return probe(candidates.slice(), true);
+				batch.stopped = true;
+				syncBatch();
+			},
+		});
+		const bar = h("div", { class: "probe-batch" }, h("div", { class: "grow", role: "status", "aria-atomic": "true" }, status, detail, progress), action);
+		const body = openSheet("选择模型", tools);
 		body.append(wait("正在向服务商获取模型列表……"));
 
-		// 结果只属于当前列表；搜索后按模型名恢复。仅更新行内控件，保留滚动位置。
-		sheet.syncProbes = () => {
-			for (const [id, { control, line }] of controls) {
-				const result = results.get(id);
-				const waiting = sheet.pending === id;
-				control.disabled = busy();
-				control.textContent = waiting ? "测试中" : result ? "重测" : "测试";
-				control.setAttribute("aria-label", control.textContent + " " + id);
-				line.className = "probe-result" + (!result || waiting ? "" : result.ok ? " good" : " bad");
-				if (waiting) line.textContent = "等待文本回复…";
-				else if (result) {
-					const elapsed = Number.isFinite(result.ms) ? (result.ms < 1000 ? result.ms + " ms" : seconds(result.ms)) : "";
-					const count = result.total > 1 ? result.success + "/" + result.total + " 次成功" : "";
-					line.textContent = [result.ok ? "已连通" : result.error || "测试失败", elapsed, count].filter(Boolean).join(SEP);
-				}
+		function syncBatch() {
+			const active = Boolean(batch?.active);
+			const count = candidates.length;
+			search.disabled = active || confirming;
+			action.disabled = active ? batch.stopped : busy() || !count;
+			action.className = "btn batch-action " + (active ? "danger" : "primary");
+			action.textContent = active ? (batch.stopped ? "停止中" : "停止") : (sheet.query.trim() ? "测试筛选" : "全部测试") + "（" + count + "）";
+			progress.hidden = !active;
+			if (batch) {
+				const { done, total, success } = batch;
+				const phase = active ? "已测" : done === total ? "已完成" : "已停止";
+				status.textContent = phase + " " + done + "/" + total + SEP + "成功 " + success + SEP + "失败 " + (done - success);
+				progress.max = total;
+				progress.value = done;
+			} else {
+				status.textContent = count ? "逐个测试，不切换模型" : "没有可测试的对话模型";
 			}
+			detail.classList.toggle("current", active && !batch.stopped);
+			if (active) {
+				detail.textContent = batch.stopped
+					? (sheet.pending ? "已停止排队，等待当前请求返回" : "已停止排队")
+					: (sheet.pending ? "正在测试：" + sheet.pending : "下一项：" + batch.ids[batch.done]);
+			} else {
+				const left = batch && batch.done < batch.total ? "剩余 " + (batch.total - batch.done) + " 个未测" : "每项 1 次请求";
+				detail.textContent = count ? left + "，可能计费" : "试试其他搜索词";
+			}
+			detail.setAttribute("title", detail.textContent);
+		}
+
+		// 结果只属于当前列表；搜索后按模型名恢复。每项完成时只刷新这一行。
+		function syncRow(id) {
+			const row = controls.get(id);
+			if (!row) return;
+			const { control, pick, line } = row;
+			pick.disabled = Boolean(batch?.active || confirming);
+			if (!control) return;
+			const result = results.get(id);
+			const waiting = sheet.pending === id;
+			control.disabled = busy();
+			control.textContent = waiting ? "测试中" : result ? "重测" : "测试";
+			control.setAttribute("aria-label", control.textContent + " " + id);
+			line.className = "probe-result" + (!result || waiting ? "" : result.ok ? " good" : " bad");
+			if (waiting) line.textContent = "等待文本回复…";
+			else if (result) {
+				const elapsed = Number.isFinite(result.ms) ? (result.ms < 1000 ? result.ms + " ms" : seconds(result.ms)) : "";
+				const count = result.total > 1 ? result.success + "/" + result.total + " 次成功" : "";
+				line.textContent = [result.ok ? "已连通" : result.error || "测试失败", elapsed, count].filter(Boolean).join(SEP);
+			}
+		}
+
+		sheet.syncProbes = () => {
+			if (!chat) return;
+			syncBatch();
+			for (const id of controls.keys()) syncRow(id);
 		};
 
-		async function probe(id) {
-			if (ui.sheet !== sheet || busy()) return;
-			ui.probeBusy = true;
-			sheet.pending = id;
-			sheet.syncProbes();
-			// 保持与本次取列表相同的服务商和草稿；绝不 edit 或保存。
-			const result = await api("probe", { model: id, values });
-			ui.probeBusy = false;
-			sheet.pending = null;
-			if (ui.sheet === sheet) {
-				const old = results.get(id);
-				const ok = result?.ok === true && result.model === id;
-				results.set(id, { ok, ms: result?.ms, error: result?.error, total: (old?.total || 0) + 1, success: (old?.success || 0) + Number(ok) });
+		async function probe(ids, all = false) {
+			if (ui.sheet !== sheet || busy() || !ids.length) return;
+			if (all && ids.length > 50) {
+				confirming = true;
+				sheet.syncProbes();
+				const confirmed = await ask("逐个测试 " + ids.length + " 个模型？", "最多发送 " + ids.length + " 次文本请求，可能产生费用。也可以先搜索缩小范围。停止或关闭列表后，不再发起下一项。", { confirm: "开始测试", owner: sheet });
+				confirming = false;
+				if (ui.sheet !== sheet) return;
+				sheet.syncProbes();
+				if (!confirmed || busy()) return;
 			}
-			// 关闭再打开时只解除新列表的锁，不展示旧请求的结果。
-			ui.sheet?.syncProbes?.();
+			// 整轮（含两项间的间隔）只占一把锁，使用打开列表时的草稿，不改设置或概览。
+			ui.probeBusy = true;
+			batch = all ? { ids, total: ids.length, done: 0, success: 0, active: true, stopped: false } : null;
+			try {
+				sheet.syncProbes();
+				for (const id of ids) {
+					if (ui.sheet !== sheet || (all && batch.stopped)) break;
+					sheet.pending = id;
+					syncRow(id);
+					if (all) syncBatch();
+					const result = await api("probe", { model: id, values });
+					sheet.pending = null;
+					if (ui.sheet !== sheet) break;
+					const old = results.get(id);
+					const ok = result?.ok === true && result.model === id;
+					results.set(id, { ok, ms: result?.ms, error: result?.error, total: (old?.total || 0) + 1, success: (old?.success || 0) + Number(ok) });
+					if (!all) break;
+					batch.done++;
+					if (ok) batch.success++;
+					if (batch.stopped || batch.done === batch.total) break;
+					syncRow(id);
+					syncBatch();
+					await new Promise(resolve => setTimeout(resolve, 300));
+				}
+			} finally {
+				if (all) batch.active = false;
+				ui.probeBusy = false;
+				sheet.pending = null;
+				// 关闭再打开时只解除新列表的锁，不展示旧请求的结果。
+				ui.sheet?.syncProbes?.();
+			}
 		}
 
 		function modelRow(id) {
@@ -1143,15 +1235,20 @@ export function client(boot) {
 				type: "button",
 				class: "row pick",
 				onclick: () => {
+					if (ui.sheet !== sheet || batch?.active || confirming) return;
 					edit(name, id);
 					closeSheet();
 					renderOne(chat ? "model" : "image");
 				},
 			}, id);
-			if (!chat || sheet.hidden.includes(id)) return pick;
+			if (!chat) return pick;
+			if (!eligible.has(id)) {
+				controls.set(id, { pick });
+				return pick;
+			}
 			const line = h("div", { class: "probe-result", role: "status" });
-			const control = h("button", { type: "button", class: "probe", onclick: () => probe(id) });
-			controls.set(id, { control, line });
+			const control = h("button", { type: "button", class: "probe", onclick: () => probe([id]) });
+			controls.set(id, { control, pick, line });
 			return h("div", { class: "probe-row" }, grow(pick, line), control);
 		}
 
@@ -1160,9 +1257,17 @@ export function client(boot) {
 			const query = sheet.query.trim().toLowerCase();
 			const pool = sheet.showAll ? [...sheet.models, ...sheet.hidden].sort() : sheet.models;
 			const shown = pool.filter(id => id.toLowerCase().includes(query));
+			// 候选集取自完整搜索结果，不受已渲染行数或「显示另外」的影响。
+			candidates = shown.filter(id => eligible.has(id));
 			const rows = shown.length
-				? shown.slice(0, 200).map(modelRow)
+				? (sheet.expanded ? shown : shown.slice(0, 200)).map(modelRow)
 				: [h("div", { class: "row wait" }, pool.length || sheet.hidden.length ? "没有匹配的模型" : "服务商没有返回任何模型")];
+			if (!sheet.expanded && shown.length > 200) {
+				rows.push(h("button", { type: "button", class: "row link-row", onclick: () => {
+					sheet.expanded = true;
+					fill();
+				} }, "显示剩余 " + (shown.length - 200) + " 个模型"));
+			}
 			if (sheet.hidden.length && !sheet.showAll) {
 				rows.push(
 					h(
@@ -1190,10 +1295,17 @@ export function client(boot) {
 			body.replaceChildren(h("p", { class: "sheet-note bad" }, result.error));
 			return;
 		}
-		sheet.models = result.models;
+		sheet.models = [...new Set(result.models)];
 		sheet.hidden = result.hidden || [];
-		body.replaceChildren(search);
-		if (chat && sheet.models.length) body.append(h("p", { class: "probe-hint" }, "点名称填入草稿。测试只发一次文本请求，可能计费，不切换模型。"));
+		body.replaceChildren();
+		if (chat && sheet.models.length) {
+			// 后端已按用途分组；只加入能通过模型名称校验的对话项。
+			for (const id of sheet.models) {
+				if (id && id.length <= 200 && !/[\s\u0000-\u001f\u007f]/.test(id) && !sheet.hidden.includes(id)) eligible.add(id);
+			}
+			tools.append(search, bar);
+			if (sheet.models.length + sheet.hidden.length >= 500) body.append(h("p", { class: "probe-hint" }, "列表最多读取 500 个型号，仅测试列表中的对话模型。"));
+		} else body.append(search);
 		body.append(items);
 		fill();
 	}
@@ -1257,6 +1369,8 @@ export function client(boot) {
 
 	// ---------- 启动 ----------
 
+	// 浏览器把页面放入往返缓存时，也不能让未发送的测试在返回后继续。
+	globalThis.addEventListener?.("pagehide", closeSheet);
 	notice("正在载入", "稍等一下……");
 	(async () => {
 		const result = await api("state");
