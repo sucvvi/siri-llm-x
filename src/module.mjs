@@ -46,7 +46,7 @@ export function renderModule({ version, date, scriptBase = "" }) {
 		return `SiriLLM.${name} = ${options.join(", ")}, argument=${logOnly ? 'LogLevel="{{{LogLevel}}}"' : argument}`;
 	});
 	return [
-		`#!name = ${NAME}（仅编译发布版） x`,
+		`#!name = ${NAME} x`,
 		`#!desc = ${WHAT}\\n${MODELS}\\n密钥和模型名可以在模块参数里填，也可以在设置面板里改：iOS 设置 > 千问 > 反馈与申诉。\\n版本 ${version}。在设置面板「概览」核对面板脚本版本，问 Siri 一次后查看「最近请求」核对请求脚本版本。`,
 		`#!author = ${AUTHOR}`,
 		"#!category = AI",
