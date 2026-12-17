@@ -315,6 +315,7 @@ test("设置面板（打包后）：入口直接跳到面板页；页面脚本�
 	const fakeClipboard = { writeText: async text => copied.push(text) };
 	const panel = await openPanel({ args, runner: env => runPage(script, { ...env, globals: { navigator: { clipboard: fakeClipboard } } }), transport });
 	assert.equal(panel.heroValue("面板脚本版本"), version);
+	assert.equal(panel.app.querySelector(".side-version").textContent, version, "桌面侧栏使用实际打包版本");
 	const requests = panel.log();
 	assert.deepEqual(requests.map(item => item.badge), ["放行", "失败", "成功"]);
 	assert.ok(requests[0].detail.endsWith("脚本 " + version));

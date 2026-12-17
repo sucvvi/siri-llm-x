@@ -1,7 +1,7 @@
 /**
  * 设置面板的样式：玻璃质感（接近 iOS 的液态玻璃）。
  * 背后是一层固定不动的彩色渐变，卡片、标签栏、保存栏、弹层都是磨砂玻璃（背景模糊 + 半透明 + 一圈亮边），滚动时能透出底下的颜色。
- * 手机上底部是悬浮的玻璃标签栏，宽屏（电脑、iPad 横屏）左边是悬浮的玻璃侧栏；跟随系统的浅色 / 深色模式；
+ * 手机上底部是悬浮的玻璃标签栏，宽屏（电脑、iPad 横屏）使用与标题栏齐平的通高侧栏；跟随系统的浅色 / 深色模式；
  * 适配刘海和底部横条（安全区域）。输入框字号不小于 16px，否则 iOS 一点输入框就会放大页面。
  *
  * 可读性优先：正文和背景的对比度不低于 4.5:1，玻璃的透明度留够；
@@ -235,17 +235,63 @@ input[type=range]::-moz-range-thumb{width:38px;height:26px;border:0;border-radiu
 .tile:last-child{border-right:0}
 }
 @media (min-width:900px){
-.shell{display:flex}
-.tabs{position:sticky;top:14px;right:auto;bottom:auto;left:auto;flex:none;flex-direction:column;align-self:flex-start;gap:4px;width:var(--side-w);height:calc(100vh - 28px);margin:14px 0 14px max(14px,env(safe-area-inset-left));padding:18px 12px;border-radius:30px}
-.side-brand{display:flex;align-items:center;gap:10px;padding:2px 10px 18px;font-size:16px;font-weight:700}
-.tab{flex:none;flex-direction:row;gap:12px;padding:10px 14px;border-radius:18px;font-size:14px}
+/* 共用侧栏宽、标题高度及正文边距：窗口拉宽后标题和状态仍对齐正文。 */
+:root{
+  --side-w:clamp(220px,20vw,256px);
+  --bar-h:calc(68px + env(safe-area-inset-top));
+  --page-w:960px;
+  --page-inset:max(clamp(24px,3vw,36px),env(safe-area-inset-right));
+  --nav-inset:max(16px,env(safe-area-inset-left));
+  --desk-wash:rgba(239,242,252,.84);
+  --desk-shadow:0 3px 12px rgba(37,48,95,.045),0 1px 2px rgba(37,48,95,.045);
+}
+html{scroll-padding-block:calc(var(--bar-h) + 12px) 104px}
+.shell{display:flex;background:var(--desk-wash)}
+.tabs,.appbar{background:var(--glass-nav);box-shadow:none}
+.tabs{
+  position:sticky;inset:0 auto auto;flex:none;flex-direction:column;align-self:flex-start;
+  gap:4px;width:var(--side-w);height:100vh;height:100dvh;
+  margin:0;padding:0 0 max(16px,env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain;
+  border-right:1px solid var(--line);border-radius:0;scroll-padding-top:calc(var(--bar-h) + 8px);
+}
+.tabs::before,.tabs>.lens{display:none}
+.side-brand,.appbar{
+  display:flex;align-items:center;height:var(--bar-h);padding-block:env(safe-area-inset-top) 0;
+  border-bottom:1px solid var(--line);
+}
+.side-brand{flex:none;gap:11px;padding-inline:calc(var(--nav-inset) + 6px);font-size:16px;font-weight:700;letter-spacing:-.01em}
+.side-brand .logo{width:34px;height:34px;border-radius:10px;box-shadow:0 2px 6px rgba(79,72,211,.2),inset 0 1px 0 var(--hi)}
+.side-version{display:block;color:var(--muted);line-height:1.3;font-weight:500;font-size:11px;letter-spacing:.02em}
+.tab{flex:none;flex-direction:row;gap:12px;min-height:44px;margin-inline:var(--nav-inset);padding:10px 14px;border-radius:11px;font-size:14px;font-weight:500}
+.side-brand+.tab{margin-top:16px}
 .tab .ico{width:auto;height:auto}
-.main{flex:1;padding-bottom:48px}
-.appbar{padding:18px 32px 14px}
+.tab .ic{width:20px;height:20px}
+.tab[aria-current=page]{background:var(--soft);box-shadow:none;color:var(--link);font-weight:650}
+.main{flex:1;padding-bottom:112px}
+.appbar{padding-inline:max(var(--page-inset),calc((100% - var(--page-w)) / 2 + var(--page-inset)))}
 .brand{display:none}
-.page-title{position:static;flex:1;width:auto;height:auto;margin:0;overflow:visible;clip:auto;font-size:22px;font-weight:700;letter-spacing:-.015em}
-.page{max-width:880px;padding:10px 32px 0}
-.savebar{bottom:24px;left:calc(50% + (var(--side-w) + 14px) / 2)}
+.page-title{position:static;flex:1;width:auto;height:auto;margin:0;overflow:visible;clip:auto;font-size:21px;font-weight:680;letter-spacing:-.02em}
+.pill::before{box-shadow:none}
+.page{max-width:var(--page-w);padding:20px var(--page-inset) 0}
+.slot+.slot{margin-top:18px}
+.card,.intro{border-radius:18px;box-shadow:var(--desk-shadow)}
+.card>.lens{opacity:.32}
+.card-head,.hero,.row,.foot,.tile,.explain,.intro{padding-inline:22px}
+.row.chevron{padding-right:48px}
+.row.actions{padding-block:16px}
+.btn:not(.small){border-radius:12px}
+.btn.primary{box-shadow:0 2px 5px rgba(60,70,190,.18),inset 0 1px 0 rgba(255,255,255,.22)}
+.savebar{bottom:max(24px,env(safe-area-inset-bottom));left:calc(50% + var(--side-w) / 2);max-width:min(520px,100% - var(--side-w) - 32px)}
+}
+@media (min-width:900px) and (prefers-color-scheme:dark){
+:root{--desk-wash:rgba(13,16,29,.84);--desk-shadow:0 2px 10px rgba(0,0,0,.14)}
+}
+@media (min-width:900px) and (max-height:400px){
+:root{--bar-h:calc(56px + env(safe-area-inset-top))}
+.tabs{gap:2px}
+.side-brand{position:sticky;top:0;z-index:1}
+.side-brand,.appbar{background:var(--bg)}
+.side-brand+.tab{margin-top:6px}
 }
 @media (hover:hover) and (pointer:fine){
 input,textarea,.row input[type=text],.search{font-size:14px}

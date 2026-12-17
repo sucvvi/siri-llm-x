@@ -31,7 +31,7 @@ test("设置页的第一张卡片是「外观」：两个开关、五条滑杆�
 	assert.equal(panel.switchOf("玻璃折射").getAttribute("aria-checked"), "true");
 	assert.equal(panel.switchOf("动态背景").getAttribute("aria-checked"), "true");
 	assert.equal(panel.hasButton("恢复默认"), true);
-	assert.match(panel.section(LOOK).querySelector(".foot").textContent, /这些只改外观，存在这台手机的浏览器里。/);
+	assert.match(panel.section(LOOK).querySelector(".foot").textContent, /这些只改外观，保存在当前浏览器里。/);
 
 	const expected = { 深度: ["0", "1", "0.01", "0.55"], 弯曲度: ["0", "3", "0.05", "1.70"], 色散: ["0", "3", "0.05", "1.40"], 缩放: ["1", "1.6", "0.01", "1.00"], 磨砂: ["0", "1", "0.01", "0.55"] };
 	for (const name of SLIDERS) {

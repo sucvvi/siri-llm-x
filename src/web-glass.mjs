@@ -348,6 +348,15 @@ void main(){
 	const paintLens = (lens, view) => {
 		// 没改动时保存栏是藏着的
 		if (lens.el.matches(".savebar:not(.show)")) return;
+		// 宽屏侧栏与标题共用普通毛玻璃，跳过隐藏的整列折射画布；缩回手机布局时恢复。
+		if (lens.el.matches(".tabs") && lens.canvas.offsetWidth === 0) {
+			if (lens.shown) {
+				lens.el.classList.remove("has-lens");
+				lens.canvas.width = lens.canvas.height = 0;
+				lens.shown = false;
+			}
+			return;
+		}
 		const box = lens.el.getBoundingClientRect();
 		if (box.width < 2 || box.height < 2) return;
 		// 只画看得见的一截，四周多留一点

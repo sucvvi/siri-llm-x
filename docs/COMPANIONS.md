@@ -1,6 +1,6 @@
 # Siri-LLM x 三端试用
 
-与 Surge x.6 使用同一个运行版本。改的是客户端加载格式，不是模型接口、原生账号或 iOS 确认方式。使用前备份原配置，关闭同类旧版，选一套测试；不要把密钥填进订阅地址或导入文件。请自己决定是否向所选服务发出图片，先用不含隐私的问题和照片。
+仓库 install 目录中的四种客户端配置使用同一版本脚本。改的是客户端加载格式，不是模型接口、原生账号或 iOS 确认方式。使用前备份原配置，关闭同类旧版，选一套测试；不要把密钥填进订阅地址或导入文件。请自己决定是否向所选服务发出图片，先用不含隐私的问题和照片。
 
 ## 先用不需要上传文件的方式试
 
@@ -17,7 +17,7 @@ Loon 本地片段及 QX 本地片段不是完整网络配置。保留你原来�
 - **Loon 插件**：pinned-configs/Siri.LLM.lpx，沿用该插件已有的 Loon 3.5.1 (978)+ 声明与旧式参数。Loon 的「插件 → 添加 URL」需要能读取 .lpx 的 HTTPS 地址。
 - **Quantumult X 远程重写**：pinned-configs/Siri.LLM.quanx.remote.conf。它是无段名的重写资源，需可下载的 HTTPS 地址，才能添加到「重写资源」或 [rewrite_remote]。不要把完整本地片段当成远程资源，也不要以资源解析器改写规则。
 - **Stash 远程覆写**：pinned-configs/Siri.LLM.stoverride，可导入本地文件，脚本仍从固定公开提交下载。添加远程覆写则需要它自己的 HTTPS 文件地址。
-- 上述三份配置中的脚本 URL 指向已经发布的纯编译 x.6 **固定提交**，不是私有库地址；生成的三份配置可先用于自测。若要自行托管，替换「hosting-templates」里的 example.invalid 目录指向自己托管的「licensed-scripts」，再发布配置文件。不要用 GitHub 私库链接冒充免登录订阅。
+- 仓库 install 目录中的脚本 URL 指向本仓库 **固定提交**，不是私有库地址。下文涉及的 pinned-configs 等目录是本地测试包目录，与 install 目录分开。若要自行托管，替换「hosting-templates」里的 example.invalid 目录指向自己托管的「licensed-scripts」，再发布配置文件。不要用 GitHub 私库链接冒充免登录订阅。
 
 ## 验证与来源
 

@@ -58,6 +58,19 @@ test("启动：外观取默认值；背景画布放在页面最前面，每块�
 	assert.equal(tabs.children.length, 1);
 });
 
+test("导航跨过宽屏断点时释放隐藏的折射画布，缩回手机布局时恢复", () => {
+	const { env, els: [tabs] } = start({}, [["tabs", [12, 760, 366, 74]]]);
+	const canvas = tabs.children[0];
+	assert.ok(canvas.width > 0 && tabs.classList.contains("has-lens"));
+	canvas.offsetWidth = 0;
+	env.frame();
+	assert.equal(tabs.classList.contains("has-lens"), false);
+	assert.deepEqual([canvas.width, canvas.height], [0, 0]);
+	canvas.offsetWidth = 366;
+	env.frame();
+	assert.ok(canvas.width > 0 && tabs.classList.contains("has-lens"));
+});
+
 test("屏幕外的玻璃：不画，也不去掉普通毛玻璃的模糊", () => {
 	const { env, els } = start({}, [["card", [16, 5000, 358, 300]]]);
 	assert.equal(env.lensCanvases().length, 1, "画布放了");

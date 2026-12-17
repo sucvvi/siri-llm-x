@@ -754,7 +754,7 @@ export function client(boot) {
 		);
 	};
 
-	const aboutCard = () => card({ title: "关于" }, list([staticRow("版本", view.version || "开发版"), staticRow("运行位置", "你的手机（" + tool + " 本地）")]), foot("接管的请求在手机本地处理，不会发给千问。\n只有你选的模型服务商会收到问题。"));
+	const aboutCard = () => card({ title: "关于" }, list([staticRow("版本", view.version || "开发版"), staticRow("运行位置", "本机（" + tool + " 本地）")]), foot("接管的请求在本机处理，不会发给千问。\n只有你选的模型服务商会收到问题。"));
 
 	// ---------- 外观 ----------
 
@@ -812,7 +812,7 @@ export function client(boot) {
 		return card(
 			{ title: "外观", hint: "调玻璃的样子，马上看得到。" },
 			list([flip("on", "玻璃折射"), flip("motion", "动态背景"), ...LOOK_SLIDERS.map(item => sliderRow(item, api, look)), actionRow(button({ text: "恢复默认", onclick: reset }))]),
-			foot("深度、弯曲度、色散、缩放、磨砂要先打开「玻璃折射」。\n动态背景会让色块一直飘，更费电。\n这些只改外观，存在这台手机的浏览器里。"),
+			foot("深度、弯曲度、色散、缩放、磨砂要先打开「玻璃折射」。\n动态背景会让色块一直飘，更费电。\n这些只改外观，保存在当前浏览器里。"),
 		);
 	};
 
@@ -857,7 +857,7 @@ export function client(boot) {
 	};
 
 	const navKids = () => [
-		h("div", { class: "side-brand" }, logo(), h("span", {}, "Siri 大模型")),
+		h("div", { class: "side-brand" }, logo(), h("span", { class: "brand-text" }, "Siri 大模型", h("span", { class: "side-version" }, view.version || "开发版"))),
 		...PAGES.map(item => h("button", { type: "button", class: "tab", "aria-current": item.id === ui.page ? "page" : null, onclick: () => go(item.id) }, h("span", { class: "ico" }, icon(item.glyph, 22)), h("span", { class: "tab-label" }, item.label))),
 	];
 

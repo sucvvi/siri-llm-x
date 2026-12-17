@@ -944,8 +944,8 @@ test("确认框：点遮罩（框外面）等于取消，点框里面不关", as
 test("关于：开发版（没打包时没有版本号）；说明接管的请求在本地处理", async () => {
 	const panel = await openPanel({ args: GROK });
 	assert.equal(panel.value("关于", "版本"), "开发版");
-	assert.equal(panel.value("关于", "运行位置"), "你的手机（Surge 本地）");
-	assert.match(panel.section("关于").querySelector(".foot").textContent, /接管的请求在手机本地处理，不会发给千问。\n只有你选的模型服务商会收到问题。/);
+	assert.equal(panel.value("关于", "运行位置"), "本机（Surge 本地）");
+	assert.match(panel.section("关于").querySelector(".foot").textContent, /接管的请求在本机处理，不会发给千问。\n只有你选的模型服务商会收到问题。/);
 });
 
 // ---------- 换页、过期、连不上 ----------
