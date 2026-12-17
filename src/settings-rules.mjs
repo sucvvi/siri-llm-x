@@ -125,6 +125,7 @@ const RULES = {
 	MaxTokens: integer("回答长度上限", 1, 1_000_000),
 	Timeout: integer("最多等待的秒数", TIMEOUT.min, TIMEOUT.max),
 	Policy: raw => singleLine(raw, "请求策略", LIMIT.line),
+	EnableWebSearch: toggle,
 	AccountText: raw => singleLine(raw, "模型状态格式", LIMIT.line),
 	LogLevel: raw => {
 		const level = raw.trim().toUpperCase();

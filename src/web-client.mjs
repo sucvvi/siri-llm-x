@@ -413,6 +413,7 @@ export function client(boot) {
 			native: "模块未生成答复",
 		};
 		if (Object.hasOwn(source, entry.replySource)) detail.push(source[entry.replySource]);
+		if (entry.search) detail.push("联网搜索：" + entry.search);
 		if (entry.scriptVersion) detail.push("脚本 " + entry.scriptVersion);
 		const diagnostic = entry.diagnostic;
 		const image = diagnostic && Object.hasOwn(IMAGE_LABEL, diagnostic.image)
@@ -584,12 +585,36 @@ export function client(boot) {
 				),
 			);
 		}
-		rows.push(textRow({ title: "模型", name: modelName(item), placeholder: item.model || "必填", after: linkButton("选择", () => pickModel("chat")) }));
+		rows.push(textRow({ title: "模型", name: modelName(item), placeholder: item.model || "必填", onedit: () => renderOne("webSearch"), after: linkButton("选择", () => pickModel("chat")) }));
 		rows.push(secretRow("密钥", item), clearKeyRow(item, "model"));
 		const note = item.relay
 			? (!savedProvider().relay ? "中转是草稿，点「保存」后才会切换；保留原服务商请点「放弃」。\n" : "") + "自己搭的中转不需要密钥时，密钥可以留空。\n地址写到 /v1 为止，只写域名会自动补上 /v1。"
 			: "密钥在服务商的开发者平台创建。\n网页版订阅的登录用不了。";
 		return group("对话模型", rows, note, MODEL_HINT);
+	};
+
+	/** 开关是持久偏好，状态跟随当前表单；换到不支持的主模型时不切换服务商。 */
+	const webSearchCard = () => {
+		const selected = provider();
+		const id = val(modelName(selected)).trim() || selected.model;
+		const on = val("EnableWebSearch") === "1";
+		const reason = selected.id === "gemini"
+			? "Gemini 的 Google 搜索要求同时展示搜索建议，Siri 纯文本回答无法完整呈现。仍用 Gemini 回答，不切换模型。"
+			: selected.id !== "deepseek" || id !== "deepseek-flash"
+				? "此配置暂未适配。仅内置 DeepSeek 的 deepseek-flash 支持；不切换模型，也不借用别家搜索。"
+				: val("EnableChat") === "0" ? "Siri 对话接管已关闭。"
+				: val("ImageProvider") ? "绘图优先，搜索暂停。请在下方绘图中选择「不画图」再保存。"
+				: "";
+		const toggle = switchControl(on, "联网搜索", next => {
+			edit("EnableWebSearch", next ? "1" : "0");
+			renderOne("webSearch");
+		});
+		return card(
+			{ title: "联网搜索", hint: "跟随主模型 · 保存一次，后续自动生效", action: toggle },
+			list([staticRow("当前设置", reason ? (on ? "已开启 · 暂不生效" : "当前不可用") : on ? "由主模型按需搜索" : "已关闭", reason ? "warn" : on ? "good" : "")]),
+			reason ? foot(reason) : null,
+			foot("仅限 Siri 纯文字对话，不影响识图、写作、绘图或连接测试。搜索词由主模型根据对话生成，搜索结果会增加计费 token；请勿发送敏感内容。"),
+		);
 	};
 
 	const testCard = () =>
@@ -600,7 +625,7 @@ export function client(boot) {
 				actionRow(button({ text: "发送测试", primary: true, busy: ui.testBusy, glyph: "play", onclick: runTest })),
 				ui.testBusy ? wait("正在等待模型回答，最多 50 秒。") : ui.testResult ? testResultRow(ui.testResult) : null,
 			]),
-			foot("使用现在的 Siri 对话提示词，包括未保存草稿；不会测试写作、识图或绘图。中转返回的内容不能证明其底层模型身份。"),
+			foot("使用现在的 Siri 对话提示词，包括未保存草稿；不会测试联网搜索、写作、识图或绘图。中转返回的内容不能证明其底层模型身份。"),
 		);
 
 	const imageCard = () => {
@@ -823,13 +848,13 @@ export function client(boot) {
 	/** 页面 → 里面的卡片（id 就是 renderOne 用的名字） */
 	const PAGES = [
 		{ id: "overview", label: "概览", glyph: "home", cards: ["hero", "stats", "takeover", "history"] },
-		{ id: "models", label: "模型", glyph: "cpu", cards: ["model", "test", "image"] },
+		{ id: "models", label: "模型", glyph: "cpu", cards: ["model", "webSearch", "test", "image"] },
 		{ id: "prompts", label: "提示词", glyph: "text", cards: ["prompt:SystemPrompt", "prompt:ComposePrompt", "prompt:VisionPrompt"] },
 		{ id: "features", label: "接管", glyph: "toggle", cards: ["intro", "feature:vision", "feature:compose", "feature:chat"] },
 		{ id: "settings", label: "设置", glyph: "sliders", cards: ["look", "general", "maintenance", "about"] },
 	];
 
-	const BUILDERS = { hero: heroCard, stats: statsCard, takeover: takeoverCard, history: historyCard, model: modelCard, test: testCard, image: imageCard, intro: introCard, look: lookCard, general: generalCard, maintenance: maintenanceCard, about: aboutCard };
+	const BUILDERS = { hero: heroCard, stats: statsCard, takeover: takeoverCard, history: historyCard, model: modelCard, webSearch: webSearchCard, test: testCard, image: imageCard, intro: introCard, look: lookCard, general: generalCard, maintenance: maintenanceCard, about: aboutCard };
 
 	/** 按 id 生成一张卡片 */
 	const build = id => {
@@ -1239,6 +1264,7 @@ export function client(boot) {
 					edit(name, id);
 					closeSheet();
 					renderOne(chat ? "model" : "image");
+					if (chat) renderOne("webSearch");
 				},
 			}, id);
 			if (!chat) return pick;

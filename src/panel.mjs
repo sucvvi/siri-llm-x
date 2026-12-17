@@ -1,3 +1,4 @@
+import { searchLabel } from "./search-result.mjs";
 import { getBalance } from "./balance.mjs";
 import { maskKey, resolveConfig } from "./config.mjs";
 import { time } from "./deps.mjs";
@@ -132,6 +133,7 @@ export const describeEntry = entry => ({
 	model: entry.model ?? "",
 	error: entry.error ?? "",
 	diagnostic: requestDiagnostic(entry),
+	...(searchLabel(entry.webSearchStatus) ? { search: searchLabel(entry.webSearchStatus) } : {}),
 	...(["configured_text", "configured_image", "local_notice", "native"].includes(entry.replySource) ? { replySource: entry.replySource } : {}),
 	...(typeof entry.scriptVersion === "string" && entry.scriptVersion ? { scriptVersion: entry.scriptVersion } : {}),
 });

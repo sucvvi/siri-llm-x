@@ -227,6 +227,7 @@ export function resolveConfig(args) {
 		visionPrompt: visionPrompt || DEFAULT_VISION_PROMPT,
 		customPrompt: { chat: !!chatPrompt, compose: !!composePrompt, vision: !!visionPrompt },
 		image,
+		webSearch: text("EnableWebSearch") === "1",
 		accountText: text("AccountText") || DEFAULT_ACCOUNT_TEXT,
 	};
 }

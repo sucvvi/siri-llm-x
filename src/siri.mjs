@@ -1,4 +1,5 @@
 import { randomHex } from "./bytes.mjs";
+import { stripSearchFooter } from "./search-result.mjs";
 
 /**
  * Siri（千问协议）的请求解析与响应事件生成。格式依据 2026-11-05 的真实抓包样本（对话、看图、画图）。
@@ -106,7 +107,7 @@ export function parseSiriRequest(body, { clean = true } = {}) {
 				const image = typeof part.image_url?.url === "string" ? parseDataUrl(part.image_url.url) : null;
 				if (image) parts.push(image);
 			} else if (typeof part?.text === "string" && part.text.trim()) {
-				const value = role === "assistant" ? unwrapReply(part.text) : clean ? cleanSpeech(part.text) : part.text;
+				const value = role === "assistant" ? stripSearchFooter(unwrapReply(part.text)) : clean ? cleanSpeech(part.text) : part.text;
 				if (value.trim()) parts.push({ type: "text", text: value });
 			}
 		}

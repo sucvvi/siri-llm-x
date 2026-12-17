@@ -7,6 +7,7 @@ import { headerOf } from "./headers.mjs";
 import { IMAGE_TOOL, generateImage, publishImage } from "./image.mjs";
 import { callModel, imageRejected, toolsRejected } from "./llm.mjs";
 import { complete, log, setLogLevel } from "./log.mjs";
+import { canSearch, searchChat, textOnlyInput } from "./native-search.mjs";
 import { notify } from "./notify.mjs";
 import { APP, FIX_HINT, PARAMS } from "./platform.mjs";
 import { recallConversation, rememberConversation } from "./session.mjs";
@@ -59,6 +60,10 @@ function readRequest(raw, headers) {
 		const format = { ...detectRequest(body), feature: identifyFeature(headerOf(headers, "user-agent"), body) };
 		// 只有 Siri 的话是语音转写出来的，才需要去掉「问千问」这类唤起说法；写作工具里是打字输入的要求，视觉智能是照片
 		const messages = parseSiriRequest(body, { clean: format.feature === "chat" });
+		// 将未知附件/非对话标记保留在本地历史，纯文本追问也不能带它们去搜索。
+		if (messages.length && (format.mode !== "chat" || format.feature !== "chat" || identifyFeature("", body) !== "chat" || !textOnlyInput(body))) {
+			messages[messages.length - 1].noSearch = true;
+		}
 		return messages.length ? { messages, ...format } : null;
 	} catch {
 		return null;
@@ -155,6 +160,14 @@ async function converse(cfg, messages, started, onPhoto) {
 	const left = () => secondsLeft(started, cfg.timeout);
 	const input = cfg.vision ? messages : stripImages(messages);
 	const fail = reason => failure(cfg, reason);
+	if (canSearch(cfg, messages)) {
+		try {
+			const result = await searchChat(cfg, messages, left());
+			return result.ok ? result : { ...fail(result.error), webSearchStatus: "error" };
+		} catch {
+			return { ...fail("DeepSeek 联网请求失败，未自动重试。"), webSearchStatus: "error" };
+		}
+	}
 
 	let reply;
 	try {
@@ -195,7 +208,7 @@ function buildBody({ mode, feature, contentKey, outcome, messages, continueUrl, 
 	if (mode === "compose") return buildComposeBody({ text: outcome.text, refinements: outcome.refinements ?? BLANK_REFINEMENTS, contentKey, continueUrl, session });
 	if (feature === "vision") return buildSiriBody({ text: outcome.text, continueUrl, summary: visionSummary(outcome.text), model: SIRI_VISION_MODEL_ID, session });
 	const summary = deriveSummary(messages);
-	return outcome.ok && outcome.kind === "image" ? buildSiriImageBody({ ...outcome.image, caption: outcome.text, summary, continueUrl, session }) : buildSiriBody({ text: outcome.text, continueUrl, summary, session });
+	return outcome.ok && outcome.kind === "image" ? buildSiriImageBody({ ...outcome.image, caption: outcome.text, summary, continueUrl, session }) : buildSiriBody({ text: outcome.displayText ?? outcome.text, continueUrl, summary, session });
 }
 
 /**
@@ -247,7 +260,7 @@ export async function run() {
 		const body = buildBody({ mode, feature, contentKey, outcome, messages, continueUrl, session });
 		const replySource = !outcome.ok ? "local_notice" : outcome.kind === "image" ? "configured_image" : "configured_text";
 		const source = replySource === "configured_image" ? cfg.image : cfg;
-		recordRequest({ ok: outcome.ok, kind: outcome.kind, feature, provider: source.provider, label: source.label, model: source.model, ms, chars: outcome.text.length, error: outcome.error, imageState, imageSource, replySource });
+		recordRequest({ ok: outcome.ok, kind: outcome.kind, feature, provider: source.provider, label: source.label, model: source.model, ms, chars: outcome.text.length, error: outcome.error, imageState, imageSource, replySource, ...(outcome.webSearchStatus && { webSearchStatus: outcome.webSearchStatus }) });
 		finish({ response: { status: 200, headers: SSE_HEADERS, body } });
 	} catch (error) {
 		log.error(reasonOf(error));
